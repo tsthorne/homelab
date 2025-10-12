@@ -1,0 +1,8 @@
+**/.env
+**/.ssh_private_keys
+.terraform
+tfplan
+terraform.tfstate
+cloud-init-config.yaml
+*.backup
+**/cloud-init-config/*.yaml
