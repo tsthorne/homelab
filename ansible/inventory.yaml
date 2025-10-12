@@ -1,0 +1,22 @@
+proxmox:
+    hosts:
+        proxmox-01:
+            ansible_user: root
+            ansible_ssh_private_key_file: ~/.ssh/tthorne.key
+    vars:
+        template_image_url: "http://cloud-images-archive.ubuntu.com/releases/noble/release-20240423/ubuntu-24.04-server-cloudimg-amd64.img"
+        image_name: "ubuntu-24.04-server-cloudimg-amd64.img"
+        proxmox_host: 192.168.191.10
+
+k3s-masters:
+    hosts:
+        k3s-master-node-01:
+            ansible_user: ansible
+            ansible_ssh_private_key_file: ~/.ssh/tthorne.key
+k3s-workers:
+    hosts:
+        k3s-worker-node-01:
+            ansible_user: ansible
+            ansible_ssh_private_key_file: ~/.ssh/tthorne.key
+    vars: 
+        k3s_master_ip: 192.168.191.244

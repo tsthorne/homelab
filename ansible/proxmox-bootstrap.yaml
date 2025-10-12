@@ -1,0 +1,83 @@
+- name: Configure Proxmox Template
+  hosts: proxmox-01
+
+  tasks:
+  - name: Remove Proxmox Enterprise repository
+    ansible.builtin.file:
+      path: "/etc/apt/sources.list.d/pve-enterprise.sources"
+      state: absent
+
+  - name: Remove Proxmox Ceph repository
+    ansible.builtin.file:
+      path: "/etc/apt/sources.list.d/ceph.sources"
+      state: absent
+
+  - name: Configure Proxmox Non-Enterprise repository
+    ansible.builtin.copy:
+      dest: /etc/apt/sources.list.d/proxmox.sources
+      content: |
+        Types: deb
+        URIs: http://download.proxmox.com/debian/pve
+        Suites: trixie
+        Components: pve-no-subscription
+        Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+      owner: root
+      group: root
+      mode: '0644'
+
+  - name: Update apt
+    ansible.builtin.apt:
+      update_cache: true
+      upgrade: "full"
+      
+  - name: Check that the cloud-init image exists
+    file:
+      path: ./{{ image_name }}
+    register: cloud_init_image
+  
+  - name: Download image for template
+    ansible.builtin.get_url:
+      dest: .
+      url: "{{template_image_url}}"
+    when: cloud_init_image.state == "absent"
+
+  - name: Create Proxmox VM
+    community.general.proxmox_kvm:
+      api_user: root@pam
+      api_password: "{{ lookup('env', 'PROXMOX_PASSWORD') }}"
+      api_host: "{{ proxmox_host }}"
+      vmid: 9000
+      name: ubuntu-cloud-init
+      memory: 4096
+      cores: 4
+      net:
+        net0: virtio,bridge=vmbr0
+      scsihw: virtio-scsi-pci      
+      scsi:
+        scsi0: "local-lvm:0,import-from=/root/{{ image_name }}"
+      ide:
+        ide2: local-lvm:cloudinit
+      boot: order=scsi0
+      vga: serial0
+      serial:
+        serial0: socket
+      state: present
+      node: pve-01
+      ipconfig:
+        ipconfig0: 'ip=dhcp'
+    delegate_to: localhost
+
+  - name: Resize disk after import
+    ansible.builtin.command: >
+      qm resize 9001 scsi0 50G
+    delegate_to: proxmox-01
+
+  - name: Convert VM to template
+    community.general.proxmox_kvm:
+      api_user: root@pam
+      api_password: "{{ lookup('env', 'PROXMOX_PASSWORD') }}"
+      api_host: "{{ proxmox_host }}"
+      vmid: 9001
+      state: template
+      node: pve-01
+    delegate_to: localhost

@@ -1,0 +1,54 @@
+- name: Configure Control Node
+  hosts: localhost
+
+  tasks:
+    - name: Create file for k3s config
+      ansible.builtin.file:
+        path: "/home/tthorne/.kube/k3s.yaml"
+        state: touch
+
+- name: Configure K3s Master Nodes
+  hosts: k3s-masters
+  gather_facts: yes
+  become: yes
+  tasks:
+    - name: Install K3s master
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | sh -
+      args:
+        executable: /bin/bash
+
+    - name: Wait for K3s to start
+      ansible.builtin.wait_for:
+        path: /var/lib/rancher/k3s/server/node-token
+        state: present
+        timeout: 60
+
+    - name: Get K3s node token
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/node-token
+      register: node_token_raw
+
+    - name: Set token fact
+      ansible.builtin.set_fact:
+        node_token: "{{ node_token_raw.content | b64decode | trim }}"
+
+    - name: Copy kubeconfig to control node
+      ansible.builtin.fetch:
+        src: /etc/rancher/k3s/k3s.yaml  
+        dest: /home/tthorne/.kube/k3s.yaml  
+        flat: yes
+      run_once: true
+
+- name: Configure K3s Worker Nodes
+  hosts: k3s-workers
+  gather_facts: yes
+  become: yes
+  tasks:
+
+    - name: Install K3s worker
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | \
+        K3S_URL=https://{{ k3s_master_ip }}:6443 \
+        K3S_TOKEN={{ hostvars['k3s-master-node-01'].node_token }} sh -
+    
